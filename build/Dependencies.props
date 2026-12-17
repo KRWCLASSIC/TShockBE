@@ -1,0 +1,38 @@
+<Project>
+
+  <!-- Single source of truth for every external binary the build pulls. Nothing listed here is committed to git;
+       build/FetchDeps.targets downloads it into .temp/deps/ on first build. -->
+
+  <PropertyGroup>
+    <DepsDir>$(RepoRoot).temp\deps\</DepsDir>
+
+    <!-- GNS_Wrapper natives, built by KRWCLASSIC/Relogic-GNS-Wrapper-Recomp -->
+    <GnsWrapperVersion>v1.2.0</GnsWrapperVersion>
+    <GnsWrapperBaseUrl>https://github.com/KRWCLASSIC/Relogic-GNS-Wrapper-Recomp/releases/download/$(GnsWrapperVersion)</GnsWrapperBaseUrl>
+
+    <!-- HttpServer.dll and GeoIP.dat, pinned to an immutable Pryaxis/TShock commit -->
+    <TShockPrebuiltsSha>757e6f393de782bc23a963f6a54bde4f3f47c2b6</TShockPrebuiltsSha>
+    <TShockPrebuiltsBaseUrl>https://raw.githubusercontent.com/Pryaxis/TShock/$(TShockPrebuiltsSha)/prebuilts</TShockPrebuiltsBaseUrl>
+    <PrebuiltsDir>$(DepsDir)prebuilts\$(TShockPrebuiltsSha)\</PrebuiltsDir>
+
+    <!-- Vanilla Terraria server zip (and OpenNAT.dll inside it) is pulled by OTAPI.Patcher itself into this folder -->
+    <TerrariaDepsDir>$(DepsDir)terraria\</TerrariaDepsDir>
+
+    <!-- upstream SignatureBeef/Open-Terraria-API commit the in-tree src/OTAPI was taken from (becomes the +hash of OTAPI's version string) -->
+    <OtapiUpstreamCommit>cd180ffe9eda3158c84045ca0be21a99e97bda6a</OtapiUpstreamCommit>
+
+    <!-- OTAPI.Patcher output consumed by TerrariaServerAPI and TShockLauncher -->
+    <OtapiOutDir>$(RepoRoot).temp\otapi\$(TargetFramework)\</OtapiOutDir>
+  </PropertyGroup>
+
+  <!-- RID to GNS_Wrapper release asset. Add win-arm64's real file once that asset is published in a release. -->
+  <ItemGroup>
+    <GnsAsset Include="win-x64" File="Relogic-GNS-Wrapper-win-x64.zip" Kind="zip" />
+    <GnsAsset Include="win-x86" File="Relogic-GNS-Wrapper-win-x86.zip" Kind="zip" />
+    <GnsAsset Include="win-arm64" File="Relogic-GNS-Wrapper-win-arm64.zip" Kind="zip" />
+    <GnsAsset Include="linux-x64" File="Relogic-GNS-Wrapper-linux-x64.tar.gz" Kind="tar" />
+    <GnsAsset Include="linux-arm64" File="Relogic-GNS-Wrapper-linux-arm64.tar.gz" Kind="tar" />
+    <GnsAsset Include="linux-arm" File="Relogic-GNS-Wrapper-linux-arm.tar.gz" Kind="tar" />
+  </ItemGroup>
+
+</Project>

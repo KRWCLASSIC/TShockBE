@@ -1,0 +1,137 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AssemblyName>TShock.Server</AssemblyName> <!-- TShock was initially decided on by a community poll, however tshock already exists as a folder and will clash -->
+		<RunPostBuildEvent>Always</RunPostBuildEvent>
+		<Version>6.2.2</Version>
+
+		<!-- dotnet publish -r <rid> lands in dist/<config>/<rid>/ (an explicit -o still wins) -->
+		<PublishDir Condition="'$(RuntimeIdentifier)' != ''">$(RepoRoot)dist\$(Configuration.ToLower())\$(RuntimeIdentifier)\</PublishDir>
+
+		<!-- production publishing -->
+		<PublishSingleFile>true</PublishSingleFile>
+		<PublishReadyToRun>true</PublishReadyToRun>
+		<ServerGarbageCollection>true</ServerGarbageCollection>
+		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract> <!-- needed for sqlite native libs -->
+		<!-- Strictly NO NativeAOT: JIT must stay active for dynamic ServerPlugins and MonoMod runtime hooks -->
+		<PublishAot>false</PublishAot>
+
+		<OtapiReferenceDlls>false</OtapiReferenceDlls>
+		<UseGnsWrapper>true</UseGnsWrapper>
+		<UseTShockPrebuilts>true</UseTShockPrebuilts>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\TerrariaServerAPI\TerrariaServerAPI.csproj" ExcludeFromSingleFile="true" />
+		<ProjectReference Include="..\TShockAPI\TShockAPI.csproj" ExcludeFromSingleFile="true" ReferenceOutputAssembly="false" /> <!-- allow api to rebuilt with this project, so ServerPlugins are refreshed -->
+		<ProjectReference Include="..\TShockPluginManager\TShockPluginManager.csproj"/>
+		<Reference Include="HttpServer" ExcludeFromSingleFile="true">
+			<HintPath>$(PrebuiltsDir)HttpServer.dll</HintPath>
+		</Reference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="$(PrebuiltsDir)GeoIP.dat">
+		  <Link>GeoIP.dat</Link>
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		  <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+		</None>
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+		<PackageReference Include="MySql.Data" Version="9.1.0" />
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+		<PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" /> <!-- fixes GHSA-2m69-gcr7-jv3q in the SQLite that Microsoft.Data.Sqlite pulls in -->
+		<PackageReference Include="Npgsql" Version="9.0.3" />
+
+		<PackageReference Include="ModFramework" Version="1.1.15" GeneratePathProperty="true" /> <!-- only used to extract out to ./bin. -->
+		<PackageReference Include="GetText.NET" Version="8.0.5" /> <!-- only used to extract out to ./bin. -->
+
+		<!-- the launcher doesnt need the direct OTAPI reference, so the patched files are copied manually and kept out of the single file -->
+		<Reference Include="OTAPI" ExcludeFromSingleFile="true">
+			<HintPath>$(OtapiOutDir)OTAPI.dll</HintPath>
+		</Reference>
+		<Reference Include="OTAPI.Runtime" ExcludeFromSingleFile="true">
+			<HintPath>$(OtapiOutDir)OTAPI.Runtime.dll</HintPath>
+		</Reference>
+		<Reference Include="OpenNAT" ExcludeFromSingleFile="true">
+			<HintPath>$(OtapiOutDir)OpenNAT.dll</HintPath>
+		</Reference>
+		<None Include="$(PkgModFramework)\lib\net9.0\ModFramework.dll">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		  <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+		</None>
+	</ItemGroup>
+
+	<!-- crossgen2 cannot compile the patched Terraria assembly (BadImageFormatException in ReLogic.Peripherals.RGB.Razer.EffectHandle.SetAsMousepadEffect), so it ships as plain IL like it always did -->
+	<ItemGroup>
+		<PublishReadyToRunExclude Include="OTAPI.dll;OTAPI.Runtime.dll" />
+	</ItemGroup>
+
+	<Import Project="$(RepoRoot)build\OTAPI.References.props" />
+	<Import Project="$(RepoRoot)build\FetchDeps.targets" />
+
+	<Target Name="CheckMsgfmtCallable">
+		<Exec Command="msgfmt --help > NUL" IgnoreExitCode="True" Condition=" '$(OS)' == 'Windows_NT' ">
+			<Output TaskParameter="ExitCode" PropertyName="MsgfmtExitCode" />
+		</Exec>
+		<Exec Command="msgfmt --help 2>/dev/null >/dev/null" IgnoreExitCode="True" Condition=" '$(OS)' != 'Windows_NT' ">
+			<Output TaskParameter="ExitCode" PropertyName="MsgfmtExitCode" />
+		</Exec>
+	</Target>
+
+	<!-- The condition for a Target can't come from the values of another target, so instead we have to put the same condition on all three of the items inside. -->
+	<Target
+		Name="GenerateMOFiles"
+		DependsOnTargets="CheckMsgfmtCallable"
+		AfterTargets="PostBuildEvent;Publish"
+		Inputs="$(RepoRoot)i18n\**\*.po"
+		Outputs="$(OutDir)i18n\**\*.mo">
+		<ItemGroup Condition="'$(MsgfmtExitCode)' == '0'">
+			<POFiles Include="$(RepoRoot)i18n\**\*.po" />
+		</ItemGroup>
+		<MakeDir Directories="$(OutDir)i18n/%(POFiles.RecursiveDir)" Condition="'$(MsgfmtExitCode)' == '0'" />
+		<Exec Command="msgfmt -o $(OutDir)i18n/%(RecursiveDir)%(Filename).mo @(POFiles)" Outputs="$(OutDir)i18n\**\*.mo" Condition="'$(MsgfmtExitCode)' == '0'">
+			<Output ItemName="Generated" TaskParameter="Outputs"/>
+		</Exec>
+	</Target>
+
+	<Target Name="CreateServerPlugins" AfterTargets="PostBuildEvent;Publish">
+		<!-- TShockAPI is the plugin the launcher hosts; ask MSBuild where its output went instead of guessing the path -->
+		<MSBuild Projects="..\TShockAPI\TShockAPI.csproj" Targets="GetTargetPath" RemoveProperties="RuntimeIdentifier;SelfContained">
+			<Output TaskParameter="TargetOutputs" ItemName="TShockApiDll" />
+		</MSBuild>
+		<PropertyGroup>
+			<TShockApiDir>@(TShockApiDll->'%(RootDir)%(Directory)')</TShockApiDir>
+		</PropertyGroup>
+		<MakeDir Directories="$(OutDir)ServerPlugins" />
+		<MakeDir Directories="$(PublishDir)ServerPlugins" />
+		<ItemGroup>
+			<ApiFiles Include="$(TShockApiDir)TShockAPI*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(ApiFiles)" DestinationFolder="$(OutDir)ServerPlugins" ContinueOnError="true" />
+		<Copy SourceFiles="@(ApiFiles)" DestinationFolder="$(PublishDir)ServerPlugins" ContinueOnError="true" />
+	</Target>
+	<Target Name="CopyI18n" AfterTargets="Publish">
+		<ItemGroup>
+			<MOFiles Include="$(OutDir)**/*.mo"/>
+		</ItemGroup>
+		<Copy SourceFiles="@(MOFiles)" DestinationFolder="$(PublishDir)%(RecursiveDir)" />
+	</Target>
+	<Target Name="MoveDevBin" AfterTargets="PostBuildEvent">
+		<ItemGroup>
+			<MoveBinaries Include="$(OutDir)*" Exclude="$(OutDir)\TShock.Server*;$(OutDir)\GeoIP.dat" />
+		</ItemGroup>
+		<Move SourceFiles="@(MoveBinaries)" DestinationFolder="$(OutDir)bin" ContinueOnError="true" />
+	</Target>
+	<Target Name="MovePublishBin" AfterTargets="Publish">
+		<ItemGroup>
+			<MoveBinaries Include="$(PublishDir)*" Exclude="$(PublishDir)\TShock.Server*;$(PublishDir)\GeoIP.dat" />
+		</ItemGroup>
+		<Move SourceFiles="@(MoveBinaries)" DestinationFolder="$(PublishDir)bin" ContinueOnError="true" />
+	</Target>
+</Project>

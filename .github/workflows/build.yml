@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: publish ${{ matrix.rid }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, experimental: false }
+          - { rid: linux-x64, experimental: false }
+          - { rid: linux-arm64, experimental: false }
+          - { rid: linux-arm, experimental: false }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache downloaded dependencies and patched OTAPI
+        uses: actions/cache@v4
+        with:
+          path: |
+            .temp/deps
+            .temp/otapi
+          key: deps-${{ hashFiles('build/Dependencies.props', 'src/OTAPI/**') }}
+
+      - name: Publish
+        run: dotnet publish src/TShockLauncher/TShockLauncher.csproj -r ${{ matrix.rid }} -c Release --no-self-contained
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TShock-${{ matrix.rid }}
+          path: dist/release/${{ matrix.rid }}/
+          if-no-files-found: error

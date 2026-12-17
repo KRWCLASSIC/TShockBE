@@ -1,0 +1,40 @@
+<Project>
+
+  <!-- Shared by TerrariaServerAPI, TShockAPI, TShockLauncher and the tests: build OTAPI.Patcher first (it also runs it), then reference its output. -->
+
+  <PropertyGroup>
+    <!-- the launcher copies OTAPI.dll, OTAPI.Runtime.dll and OpenNAT.dll itself (kept out of the single file); tests need them copied next to them -->
+    <OtapiReferencePrivate Condition="'$(OtapiReferencePrivate)' == ''">false</OtapiReferencePrivate>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)src\OTAPI\OTAPI.Patcher\OTAPI.Patcher.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(OtapiReferenceDlls)' == 'true'">
+    <Reference Include="OTAPI">
+      <HintPath>$(OtapiOutDir)OTAPI.dll</HintPath>
+      <Private>$(OtapiReferencePrivate)</Private>
+    </Reference>
+    <Reference Include="OTAPI.Runtime">
+      <HintPath>$(OtapiOutDir)OTAPI.Runtime.dll</HintPath>
+      <Private>$(OtapiReferencePrivate)</Private>
+    </Reference>
+    <Reference Include="OpenNAT">
+      <HintPath>$(OtapiOutDir)OpenNAT.dll</HintPath>
+      <Private>$(OtapiReferencePrivate)</Private>
+    </Reference>
+
+    <!-- what the patched OTAPI.dll links against, same set the old OTAPI.Upcoming package declared -->
+    <PackageReference Include="ModFramework" Version="1.1.15" />
+    <PackageReference Include="MonoMod" Version="22.7.31.1" />
+    <PackageReference Include="MonoMod.RuntimeDetour" Version="25.4.0-prerelease.4" />
+    <PackageReference Include="Steamworks.NET" Version="2024.8.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.IO.Packaging" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,29 @@
+<Project>
+
+  <!--
+    Imported by OTAPI.Patcher.csproj. After the patcher itself is built it is run once, producing
+    OTAPI.dll, OTAPI.Runtime.dll and OpenNAT.dll in .temp/otapi/<tfm>/.
+    TerrariaServerAPI and TShockLauncher ProjectReference the patcher (ReferenceOutputAssembly=false), so MSBuild
+    builds, and therefore patches, before they compile. The target is incremental: it is skipped while the
+    outputs are newer than the patcher and everything under src/OTAPI/OTAPI.Scripts/.
+  -->
+
+  <Target Name="RunOtapiPatcher" AfterTargets="PostBuild"
+          Inputs="$(TargetPath);@(OtapiScriptInputs)"
+          Outputs="$(OtapiOutDir).patched">
+
+    <MakeDir Directories="$(TerrariaDepsDir);$(OtapiOutDir)" />
+
+    <!-- The patcher downloads and extracts the vanilla server zip into its working directory.
+         -latest=n pins it to PCFileResolver.SupportedDownloadUrl instead of asking on the console. -->
+    <Exec Command="dotnet &quot;$(TargetPath)&quot; -patchTarget=p -latest=n"
+          WorkingDirectory="$(TerrariaDepsDir)" />
+
+    <Copy SourceFiles="$(TargetDir)OTAPI.dll;$(TargetDir)OTAPI.Runtime.dll;$(TargetDir)OpenNAT.dll"
+          DestinationFolder="$(OtapiOutDir)" />
+
+    <!-- OpenNAT.dll keeps its vanilla (old) timestamp when copied, so the incremental check uses this stamp instead -->
+    <Touch Files="$(OtapiOutDir).patched" AlwaysCreate="true" />
+  </Target>
+
+</Project>

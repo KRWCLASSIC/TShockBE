@@ -1,0 +1,21 @@
+# all build output, caches and downloaded dependencies live here
+.temp/
+
+# safety net: never commit binaries
+*.dll
+*.exe
+*.so
+*.dylib
+*.dat
+*.nupkg
+*.pdb
+
+.vs/
+.idea/
+*.user
+bin/
+obj/
+
+tests/
+# final deliverables (dotnet publish -r <rid> writes here)
+dist/

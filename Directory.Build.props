@@ -1,0 +1,35 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RepoRoot>$(MSBuildThisFileDirectory)</RepoRoot>
+  </PropertyGroup>
+
+  <!-- Every bin/obj/package output lives in .temp/, nothing is written next to the sources. -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(RepoRoot).temp\artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <Import Project="$(RepoRoot)build\Dependencies.props" />
+
+  <!-- Stripped Release builds: no .pdb, no .xml docs. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- PE metadata -->
+  <PropertyGroup>
+    <Product>TShockBE</Product>
+    <Authors>KRWCLASSIC</Authors>
+    <Company>KRWCLASSIC</Company>
+    <!-- Projects override Version; AssemblyVersion and FileVersion are derived from it by the SDK. -->
+    <Version>6.2.2</Version>
+    <RepositoryType>git</RepositoryType>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+
+</Project>

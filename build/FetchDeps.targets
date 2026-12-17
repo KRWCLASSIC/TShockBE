@@ -1,0 +1,68 @@
+<Project>
+
+  <!--
+    Pure MSBuild puller for the non-NuGet binaries. Imported by the projects that need them.
+    Every download is cached under .temp/deps/ next to a .fetched stamp, so later builds skip the network.
+    Bump a version/SHA in Dependencies.props and the cache path changes, which pulls the new files.
+  -->
+
+  <!-- GNS_Wrapper native for exactly one RID: -r <rid> when given, otherwise the host RID -->
+  <PropertyGroup>
+    <GnsRid>$(RuntimeIdentifier)</GnsRid>
+    <GnsRid Condition="'$(GnsRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</GnsRid>
+    <GnsDir>$(DepsDir)gns\$(GnsWrapperVersion)\$(GnsRid)\</GnsDir>
+    <GnsStamp>$(GnsDir).fetched</GnsStamp>
+  </PropertyGroup>
+
+  <Target Name="FetchGnsWrapper" BeforeTargets="AssignTargetPaths;_CopyFilesMarkedCopyLocal" Condition="'$(UseGnsWrapper)' == 'true'">
+    <ItemGroup>
+      <_GnsMatch Include="@(GnsAsset)" Condition="'%(Identity)' == '$(GnsRid)'" />
+    </ItemGroup>
+    <Error Condition="'@(_GnsMatch)' == ''"
+           Text="GNS_Wrapper has no build for RID '$(GnsRid)'. Supported: @(GnsAsset, ', ')." />
+
+    <PropertyGroup>
+      <_GnsFile>%(_GnsMatch.File)</_GnsFile>
+      <_GnsKind>%(_GnsMatch.Kind)</_GnsKind>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(GnsDir)" Condition="!Exists('$(GnsStamp)')" />
+    <DownloadFile Condition="!Exists('$(GnsStamp)')"
+                  SourceUrl="$(GnsWrapperBaseUrl)/$(_GnsFile)"
+                  DestinationFolder="$(GnsDir)"
+                  DestinationFileName="$(_GnsFile)"
+                  Retries="3" />
+    <Unzip Condition="!Exists('$(GnsStamp)') And '$(_GnsKind)' == 'zip'"
+           SourceFiles="$(GnsDir)$(_GnsFile)"
+           DestinationFolder="$(GnsDir)native"
+           OverwriteReadOnlyFiles="true" />
+    <MakeDir Condition="!Exists('$(GnsStamp)') And '$(_GnsKind)' == 'tar'" Directories="$(GnsDir)native" />
+    <Exec Condition="!Exists('$(GnsStamp)') And '$(_GnsKind)' == 'tar'"
+          WorkingDirectory="$(GnsDir)"
+          Command="tar -xzf &quot;$(_GnsFile)&quot; -C native" />
+    <WriteLinesToFile Condition="!Exists('$(GnsStamp)')" File="$(GnsStamp)" Lines="$(GnsWrapperVersion) $(GnsRid)" Overwrite="true" />
+
+    <ItemGroup>
+      <_GnsNative Include="$(GnsDir)native\**\*" />
+      <None Include="@(_GnsNative)"
+            Link="runtimes\$(GnsRid)\native\%(Filename)%(Extension)"
+            CopyToOutputDirectory="PreserveNewest"
+            ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+  <!-- HttpServer.dll and GeoIP.dat from the pinned Pryaxis/TShock commit -->
+  <PropertyGroup>
+    <PrebuiltsStamp>$(PrebuiltsDir).fetched</PrebuiltsStamp>
+  </PropertyGroup>
+
+  <Target Name="FetchTShockPrebuilts" BeforeTargets="ResolveAssemblyReferences;AssignTargetPaths" Condition="'$(UseTShockPrebuilts)' == 'true'">
+    <MakeDir Directories="$(PrebuiltsDir)" Condition="!Exists('$(PrebuiltsStamp)')" />
+    <DownloadFile Condition="!Exists('$(PrebuiltsStamp)')" SourceUrl="$(TShockPrebuiltsBaseUrl)/HttpServer.dll"
+                  DestinationFolder="$(PrebuiltsDir)" DestinationFileName="HttpServer.dll" Retries="3" />
+    <DownloadFile Condition="!Exists('$(PrebuiltsStamp)')" SourceUrl="$(TShockPrebuiltsBaseUrl)/GeoIP.dat"
+                  DestinationFolder="$(PrebuiltsDir)" DestinationFileName="GeoIP.dat" Retries="3" />
+    <WriteLinesToFile Condition="!Exists('$(PrebuiltsStamp)')" File="$(PrebuiltsStamp)" Lines="$(TShockPrebuiltsSha)" Overwrite="true" />
+  </Target>
+
+</Project>
