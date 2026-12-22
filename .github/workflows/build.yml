@@ -3,28 +3,60 @@ name: Build
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'COPYING'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'COPYING'
+      - 'docs/**'
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   publish:
-    name: publish ${{ matrix.rid }}
+    name: Publish (${{ matrix.rid }})
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { rid: win-x64, experimental: false }
-          - { rid: linux-x64, experimental: false }
-          - { rid: linux-arm64, experimental: false }
-          - { rid: linux-arm, experimental: false }
-    steps:
-      - uses: actions/checkout@v4
+          - { rid: win-x64, archive_ext: zip, exe: TShock.Server.exe, gns: GNS_Wrapper.dll }
+          - { rid: linux-x64, archive_ext: tar.gz, exe: TShock.Server, gns: libGNS_Wrapper.so }
+          - { rid: linux-arm64, archive_ext: tar.gz, exe: TShock.Server, gns: libGNS_Wrapper.so }
+          - { rid: linux-arm, archive_ext: tar.gz, exe: TShock.Server, gns: libGNS_Wrapper.so }
 
-      - uses: actions/setup-dotnet@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Ensure gettext (msgfmt) for i18n
+        run: |
+          if ! command -v msgfmt >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y gettext
+          fi
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ matrix.rid }}-${{ hashFiles('**/*.csproj', 'build/*.props', 'Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ matrix.rid }}-
 
       - name: Cache downloaded dependencies and patched OTAPI
         uses: actions/cache@v4
@@ -32,13 +64,54 @@ jobs:
           path: |
             .temp/deps
             .temp/otapi
-          key: deps-${{ hashFiles('build/Dependencies.props', 'src/OTAPI/**') }}
+          key: deps-${{ matrix.rid }}-${{ hashFiles('build/Dependencies.props', 'src/OTAPI/**') }}
 
-      - name: Publish
+      - name: Publish (${{ matrix.rid }})
         run: dotnet publish src/TShockLauncher/TShockLauncher.csproj -r ${{ matrix.rid }} -c Release --no-self-contained
 
-      - uses: actions/upload-artifact@v4
+      - name: Verify published output
+        run: |
+          OUT="dist/release/${{ matrix.rid }}"
+          for f in \
+            "${{ matrix.exe }}" \
+            "GeoIP.dat" \
+            "bin/OTAPI.dll" \
+            "bin/OTAPI.Runtime.dll" \
+            "bin/OpenNAT.dll" \
+            "bin/TerrariaServer.dll" \
+            "bin/HttpServer.dll" \
+            "bin/ModFramework.dll" \
+            "ServerPlugins/TShockAPI.dll" \
+            "runtimes/${{ matrix.rid }}/native/${{ matrix.gns }}"; do
+            if [ ! -f "${OUT}/${f}" ]; then
+              echo "error: missing expected output file: ${OUT}/${f}" >&2
+              exit 1
+            fi
+          done
+          PDBS=$(find "${OUT}" -name '*.pdb')
+          if [ -n "${PDBS}" ]; then
+            echo "error: unexpected PDB files in Release output:" >&2
+            echo "${PDBS}" >&2
+            exit 1
+          fi
+          find "${OUT}" -maxdepth 3 | sort
+
+      - name: Package archive (${{ matrix.rid }})
+        run: |
+          OUT="dist/release/${{ matrix.rid }}"
+          ARCHIVE="${GITHUB_WORKSPACE}/TShockBE-${{ matrix.rid }}.${{ matrix.archive_ext }}"
+          if [ "${{ matrix.archive_ext }}" = "zip" ]; then
+            (cd "${OUT}" && zip -r -9 "${ARCHIVE}" .)
+          else
+            chmod +x "${OUT}/TShock.Server"
+            tar -czf "${ARCHIVE}" -C "${OUT}" .
+          fi
+          ls -lh "${ARCHIVE}"
+
+      - name: Upload artifact (${{ matrix.rid }})
+        uses: actions/upload-artifact@v4
         with:
-          name: TShock-${{ matrix.rid }}
-          path: dist/release/${{ matrix.rid }}/
+          name: TShockBE-${{ matrix.rid }}
+          path: TShockBE-${{ matrix.rid }}.${{ matrix.archive_ext }}
+          retention-days: 14
           if-no-files-found: error
