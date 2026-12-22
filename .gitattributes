@@ -4,3 +4,5 @@
 *.csproj text eol=crlf
 *.vsmdi text eol=crlf
 CHANGELOG.md merge=union
+*.sh text eol=lf
+src/OTAPI/FNA/** linguist-vendored
